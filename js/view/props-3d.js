@@ -22,12 +22,12 @@ const shadowed = group => { group.traverse(child => { if (child.isMesh && !child
 function contactShadow(radius, opacity = .14) {
   const geometry = new THREE.CircleGeometry(radius, 24); geometry.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity, depthWrite: false }));
-  mesh.position.y = .002; mesh.userData.contactShadow = true; return mesh;
+  mesh.position.y = .002; mesh.name = 'contact_shadow'; mesh.userData.contactShadow = true; return mesh;
 }
 
 // ---------------------------------------------------------------- Trash
 export function buildCrumpledPaper(seed = 1) {
-  const group = new THREE.Group(), rand = rng(seed * 977);
+  const group = new THREE.Group(); group.name = 'crumpled_paper'; const rand = rng(seed * 977);
   // Displaced icosphere = crumpled ball of paper. Copied into a plain BufferGeometry.
   const source = new THREE.IcosahedronGeometry(.085, 2), pos = source.attributes.position, v = new THREE.Vector3();
   const offsets = new Map();
@@ -45,7 +45,8 @@ export function buildCrumpledPaper(seed = 1) {
     ctx.strokeStyle = 'rgba(210,80,80,.5)'; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(22, h); ctx.stroke();
   });
   const paper = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xf2eee4, map: lined, roughness: .92, flatShading: true }));
-  paper.position.y = .065; paper.rotation.set(rand(), rand() * 6, rand());
+  paper.rotation.set(rand(), rand() * 6, rand()); paper.position.y = .065;
+  paper.updateMatrix(); const paperBox = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position).applyMatrix4(paper.matrix); paper.position.y -= paperBox.min.y; // rest on the floor
   group.add(contactShadow(.09), paper);
   // Crease line kept as a subtle detail (and for scene tests that look for the folded sheet).
   const crease = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.05, .1, .02), new THREE.Vector3(0, .125, 0), new THREE.Vector3(.05, .1, -.03)]);
@@ -54,7 +55,7 @@ export function buildCrumpledPaper(seed = 1) {
 }
 
 export function buildSodaCan() {
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.name = 'soda_can';
   const label = canvasTexture(256, 128, (ctx, w, h) => {
     const g = ctx.createLinearGradient?.(0, 0, 0, h);
     if (g) { g.addColorStop(0, '#c9302c'); g.addColorStop(1, '#a51f1b'); }
@@ -87,7 +88,7 @@ export function buildSodaCan() {
 
 // ---------------------------------------------------------------- Belongings
 export function buildMug() {
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.name = 'mug';
   const glaze = new THREE.MeshStandardMaterial({ color: 0x2f5d8a, roughness: .22, metalness: .05 });
   const inner = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: .2, side: THREE.BackSide });
   const profile = [[0, 0], [.042, 0], [.046, .004], [.048, .095], [.044, .098], [.041, .012], [0, .012]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -102,7 +103,7 @@ export function buildMug() {
 }
 
 export function buildFoodBowl() {
-  const group = new THREE.Group(), rand = rng(31);
+  const group = new THREE.Group(); group.name = 'food_bowl'; const rand = rng(31);
   const steel = new THREE.MeshStandardMaterial({ color: 0xd5d9de, metalness: .85, roughness: .28, side: THREE.DoubleSide });
   const profile = [[0, 0], [.06, 0], [.075, .01], [.085, .045], [.09, .048], [.082, .045], [.07, .012], [0, .012]].map(([x, y]) => new THREE.Vector2(x, y));
   group.add(contactShadow(.1), new THREE.Mesh(new THREE.LatheGeometry(profile, 36), steel));
@@ -126,7 +127,7 @@ function roundedBox(width, height, depth, radius) {
 }
 
 export function buildChargingDock() {
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.name = 'charging_dock';
   const shell = new THREE.MeshStandardMaterial({ color: 0x24282f, roughness: .35, metalness: .1 });
   const matte = new THREE.MeshStandardMaterial({ color: 0x3a404a, roughness: .8 });
   const metal = new THREE.MeshStandardMaterial({ color: 0xd9dde2, metalness: .95, roughness: .18 });
@@ -139,7 +140,7 @@ export function buildChargingDock() {
   for (const x of [-.08, .08]) { const plate = new THREE.Mesh(new THREE.BoxGeometry(.07, .008, .05), metal); plate.position.set(x, .022, -.04); contacts.add(plate); }
   // Status light: emissive, driven each frame by the robot's charging state.
   const ledMaterial = new THREE.MeshStandardMaterial({ color: 0x1f2937, emissive: 0x22c55e, emissiveIntensity: .25, roughness: .3 });
-  const led = new THREE.Mesh(new THREE.CapsuleGeometry(.012, .12, 4, 8), ledMaterial); led.rotation.z = Math.PI / 2; led.position.set(0, .26, -.11);
+  const led = new THREE.Mesh(new THREE.CapsuleGeometry(.012, .12, 4, 8), ledMaterial); led.name = 'status_led'; led.rotation.z = Math.PI / 2; led.position.set(0, .26, -.11);
   const bolt = canvasTexture(64, 64, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#9ca3af';
     ctx.beginPath(); ctx.moveTo(36, 6); ctx.lineTo(18, 36); ctx.lineTo(31, 36); ctx.lineTo(26, 58); ctx.lineTo(46, 26); ctx.lineTo(33, 26); ctx.closePath(); ctx.fill();

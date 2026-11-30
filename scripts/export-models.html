@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Export PEASLab models</title>
+<style>
+  body{font:15px/1.5 system-ui,sans-serif;margin:32px;max-width:760px;color:#111}
+  button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #888;background:#fff;cursor:pointer}
+  table{border-collapse:collapse;width:100%;margin-top:16px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #ddd}
+</style>
+</head>
+<body>
+<h1>Export PEASLab models as GLB</h1>
+<p>Serve the repo (<code>node server.js 8089</code>), open <code>/scripts/export-models.html</code>, then click a model to download it.
+Models are built from the same code the web app uses, rescaled to real-world metres with the floor at y = 0 and the front facing +Z.
+Web-only contact shadows are left out.</p>
+<button id="all" type="button">Download all</button>
+<table><thead><tr><th>File</th><th>Real size</th><th>Animatable nodes</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<script type="module">
+import * as THREE from '../lib/three/three.module.js';
+import { GLTFExporter } from '../lib/three/GLTFExporter.js';
+import { Apartment3DMap } from '../js/view/map-3d.js';
+import { buildCrumpledPaper, buildSodaCan, buildMug, buildFoodBowl, buildChargingDock } from '../js/view/props-3d.js';
+import { buildCat, buildPerson } from '../js/view/characters-3d.js';
+
+// A bare scene map, used only to reuse the app's own robot and floor-decal builders.
+function sceneMap() {
+  const map = Object.create(Apartment3DMap.prototype);
+  map.scene = new THREE.Scene();
+  map.world = { robot: { x: 0, y: 0, heading: Math.PI / 2 }, dirtCells: [0, 1, 2, 3].map(i => ({ x: 0, y: 0, radius: 12 })), wetCells: [{ x: 0, y: 0, radius: 24 }] };
+  map.to3D = () => new THREE.Vector3();
+  return map;
+}
+
+// Wrap a model: real-world scale, floor at y = 0, no web-only helpers, clean root transform.
+function prepare(name, object, { scale = 1, lift = 0 } = {}) {
+  const root = new THREE.Group(); root.name = name;
+  object.position.set(0, lift * scale, 0); object.rotation.set(0, 0, 0); object.scale.setScalar(scale);
+  const remove = []; object.traverse(c => { if (c.userData?.contactShadow) remove.push(c); });
+  remove.forEach(c => c.removeFromParent());
+  object.traverse(c => { c.visible = true; });
+  root.add(object); return root;
+}
+
+function robot() {
+  const map = sceneMap(); map.create3DRobot();
+  map.robotGroup.name = 'robot';
+  return map.robotGroup;
+}
+function decals() {
+  const map = sceneMap(); map.createFloorDecals();
+  return { dirt: map.dirtDecals.map(d => d.mesh), spill: map.wetDecals[0].mesh };
+}
+
+// Scale factors convert from the web scene (which runs at roughly 2-3x real size) to metres.
+const d = decals();
+const models = [
+  ['robot', () => prepare('robot', robot(), { scale: .35, lift: .135 }), '0.35 m wide', 'wheel_left/right, side_brush_left/right, mop_pad, arm_shoulder, arm_elbow, arm_wrist, gripper_finger_left/right, status ring'],
+  ['charging_dock', () => prepare('charging_dock', buildChargingDock(), { scale: .35 }), '0.16 m wide', 'status_led (emissive)'],
+  ['cat', () => prepare('cat', buildCat(), { scale: .85, lift: .11 }), '0.45 m body', 'leg_front_left/right, leg_back_left/right, tail, head'],
+  ['person', () => prepare('person', buildPerson(), { scale: 1.14 }), '1.65 m tall', 'hip_left/right, shoulder_left/right, head'],
+  ['crumpled_paper', () => prepare('crumpled_paper', buildCrumpledPaper(1)), '0.15 m', '-'],
+  ['soda_can', () => prepare('soda_can', buildSodaCan()), '0.12 m', '-'],
+  ['mug', () => prepare('mug', buildMug()), '0.10 m tall', '-'],
+  ['food_bowl', () => prepare('food_bowl', buildFoodBowl()), '0.18 m wide', '-'],
+  ...d.dirt.map((mesh, i) => [`dirt_decal_${i + 1}`, () => prepare(`dirt_decal_${i + 1}`, mesh, { scale: .3 }), '0.3 m patch', 'flat decal, transparent']),
+  ['spill_decal', () => prepare('spill_decal', d.spill, { scale: .6 }), '0.55 m puddle', 'flat decal, transparent'],
+];
+
+const exporter = new GLTFExporter();
+async function toGlb(build) {
+  const scene = new THREE.Scene(); scene.add(build());
+  return exporter.parseAsync(scene, { binary: true, onlyVisible: false });
+}
+function download(name, buffer) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buffer], { type: 'model/gltf-binary' }));
+  a.download = `${name}.glb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+document.getElementById('rows').innerHTML = models.map(([name, , size, nodes]) =>
+  `<tr><td>${name}.glb</td><td>${size}</td><td>${nodes}</td><td><button type="button" data-name="${name}">Download</button></td></tr>`).join('');
+document.getElementById('rows').addEventListener('click', async e => {
+  const name = e.target.dataset?.name; if (!name) return;
+  const [, build] = models.find(m => m[0] === name); download(name, await toGlb(build));
+});
+document.getElementById('all').addEventListener('click', async () => { for (const [name, build] of models) download(name, await toGlb(build)); });
+
+// For automated export: window.exportAll() resolves to { name: base64 }.
+window.exportAll = async () => {
+  const out = {};
+  for (const [name, build] of models) {
+    const bytes = new Uint8Array(await toGlb(build)); let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    out[name] = btoa(bin);
+  }
+  return out;
+};
+window.exportReady = true;
+</script>
+</body>
+</html>

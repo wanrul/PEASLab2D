@@ -16,7 +16,7 @@ const M = {
 };
 
 function sideBrush(side) {
-  const brush = new THREE.Group(); brush.position.set(side * .3, -.105, .3);
+  const brush = new THREE.Group(); brush.name = side < 0 ? 'side_brush_left' : 'side_brush_right'; brush.position.set(side * .3, -.105, .3);
   brush.add(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .015, 12), M.hub));
   for (let i = 0; i < 3; i++) {
     const bristle = new THREE.Mesh(new THREE.BoxGeometry(.012, .006, .17), M.bristle);
@@ -26,14 +26,14 @@ function sideBrush(side) {
 }
 
 function wheel(side) {
-  const w = new THREE.Group(); w.position.set(side * .44, -.06, 0);
+  const w = new THREE.Group(); w.name = side < 0 ? 'wheel_left' : 'wheel_right'; w.position.set(side * .44, -.06, 0);
   const tyre = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .05, 20), M.rubber); tyre.rotation.z = Math.PI / 2;
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .054, 14), M.hub); hub.rotation.z = Math.PI / 2;
   w.add(tyre, hub); return w;
 }
 
 function mop() {
-  const m = new THREE.Group(); m.position.set(0, -.1, -.24);
+  const m = new THREE.Group(); m.name = 'mop_pad'; m.position.set(0, -.1, -.24);
   const frame = new THREE.Mesh(new THREE.BoxGeometry(.5, .02, .2), M.padFrame);
   const pad = new THREE.Mesh(new THREE.BoxGeometry(.52, .025, .22), M.pad); pad.position.y = -.02;
   m.add(frame, pad); return m;
@@ -41,15 +41,15 @@ function mop() {
 
 function arm() {
   // Base turret on top, shoulder pivot, upper arm, forearm, two-finger gripper.
-  const root = new THREE.Group(); root.position.set(.21, .13, -.04); // beside the lidar turret
+  const root = new THREE.Group(); root.name = 'arm'; root.position.set(.21, .13, -.04); // beside the lidar turret
   const base = new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, .05, 18), M.joint);
-  const shoulder = new THREE.Group(); shoulder.position.y = .04;
+  const shoulder = new THREE.Group(); shoulder.name = 'arm_shoulder'; shoulder.position.y = .04;
   const upper = new THREE.Mesh(new THREE.BoxGeometry(.075, .06, .36), M.arm); upper.position.z = .18;
-  const elbow = new THREE.Group(); elbow.position.z = .36;
+  const elbow = new THREE.Group(); elbow.name = 'arm_elbow'; elbow.position.z = .36;
   const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(.035, 12, 10), M.joint);
   const fore = new THREE.Mesh(new THREE.BoxGeometry(.06, .05, .34), M.arm); fore.position.z = .17;
-  const wrist = new THREE.Group(); wrist.position.z = .35;
-  const fingers = [-1, 1].map(s => { const f = new THREE.Mesh(new THREE.BoxGeometry(.016, .07, .09), M.joint); f.position.set(s * .03, -.02, .03); f.userData.side = s; wrist.add(f); return f; });
+  const wrist = new THREE.Group(); wrist.name = 'arm_wrist'; wrist.position.z = .35;
+  const fingers = [-1, 1].map(s => { const f = new THREE.Mesh(new THREE.BoxGeometry(.016, .07, .09), M.joint); f.name = s < 0 ? 'gripper_finger_left' : 'gripper_finger_right'; f.position.set(s * .03, -.02, .03); f.userData.side = s; wrist.add(f); return f; });
   wrist.add(new THREE.Mesh(new THREE.BoxGeometry(.08, .025, .03), M.joint));
   elbow.add(elbowJoint, fore, wrist); shoulder.add(upper, elbow); root.add(base, shoulder);
   root.userData = { shoulder, elbow, fingers }; return root;
@@ -60,6 +60,7 @@ export function attachRobotTools(robotGroup) {
     wheels: new THREE.Group(), brushes: new THREE.Group(), mop: mop(), arm: arm(),
     dockPins: new THREE.Group(), speaker: new THREE.Mesh(new THREE.CircleGeometry(.05, 20), M.grille),
   };
+  tools.wheels.name = 'wheels'; tools.brushes.name = 'side_brushes'; tools.dockPins.name = 'dock_pins'; tools.speaker.name = 'speaker';
   tools.wheels.add(wheel(-1), wheel(1));
   tools.brushes.add(sideBrush(-1), sideBrush(1));
   for (const x of [-.07, .07]) { const pin = new THREE.Mesh(new THREE.BoxGeometry(.05, .02, .03), M.pin); pin.position.set(x, -.06, -.49); tools.dockPins.add(pin); }

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview PEASLab models</title>
+<style>
+  body{margin:0;font:13px/1.4 system-ui,sans-serif;background:#e9edf1;color:#111}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:12px}
+  .cell{background:#fff;border-radius:8px;overflow:hidden}.cell canvas{display:block;width:100%;aspect-ratio:1}
+  .cell p{margin:0;padding:6px 8px}
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script type="module">
+// Loads every exported GLB from assets/models with the standard glTF loader and reports its real size.
+import * as THREE from '../lib/three/three.module.js';
+import { GLTFLoader } from '../lib/three/GLTFLoader.js';
+const names = ['robot', 'charging_dock', 'cat', 'person', 'crumpled_paper', 'soda_can', 'mug', 'food_bowl', 'dirt_decal_1', 'dirt_decal_2', 'dirt_decal_3', 'dirt_decal_4', 'spill_decal'];
+const loader = new GLTFLoader(), grid = document.getElementById('grid'), report = {};
+for (const name of names) {
+  const gltf = await loader.loadAsync(`../assets/models/${name}.glb`);
+  const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  const named = []; gltf.scene.traverse(o => { if (o.name && !o.isMesh) named.push(o.name); });
+  report[name] = { size: size.toArray().map(v => +v.toFixed(3)), minY: +box.min.y.toFixed(3), nodes: named };
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(300, 300);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4f1ec);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(2, 3, 2); scene.add(sun);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ color: 0xa8743f })); floor.rotation.x = -Math.PI / 2; floor.position.y = -.001; scene.add(floor);
+  scene.add(gltf.scene);
+  const r = Math.max(size.x, size.y, size.z, .05), cam = new THREE.PerspectiveCamera(35, 1, .01, 50);
+  cam.position.set(centre.x + r * 1.5, centre.y + r * 1.2, centre.z + r * 1.9); cam.lookAt(centre);
+  renderer.render(scene, cam);
+  const cell = document.createElement('div'); cell.className = 'cell'; cell.append(renderer.domElement);
+  const label = document.createElement('p'); label.textContent = `${name}.glb · ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m`; cell.append(label); grid.append(cell);
+}
+window.modelReport = report;
+</script>
+</body>
+</html>
