@@ -394,12 +394,22 @@ export class HouseCanvasRenderer {
       ctx.restore();
     }
     const outline=[[1.2,0],[1,.66],[.36,.96],[-.36,.78],[-1.14,.48],[-1.35,-.24],[-.48,-.81],[.36,-.9],[1.08,-.45]];
+    const trace=(spill,grow)=>{
+      const r=spill.radius*grow;ctx.beginPath();ctx.moveTo(spill.x+(outline.at(-1)[0]+outline[0][0])*r/2,spill.y+(outline.at(-1)[1]+outline[0][1])*r/2);
+      outline.forEach(([x,y],i)=>{const next=outline[(i+1)%outline.length];ctx.quadraticCurveTo(spill.x+x*r,spill.y+y*r,spill.x+(x+next[0])*r/2,spill.y+(y+next[1])*r/2);});ctx.closePath();
+    };
     for(const spill of this.world.wetCells) {
       if(spill.cleaned)continue;
-      ctx.save();ctx.fillStyle='rgba(37,186,212,.75)';ctx.strokeStyle='#e7fcff';ctx.lineWidth=1.6;
-      ctx.beginPath();ctx.moveTo(spill.x+(outline.at(-1)[0]+outline[0][0])*spill.radius/2,spill.y+(outline.at(-1)[1]+outline[0][1])*spill.radius/2);
-      outline.forEach(([x,y],i)=>{const next=outline[(i+1)%outline.length];ctx.quadraticCurveTo(spill.x+x*spill.radius,spill.y+y*spill.radius,spill.x+(x+next[0])*spill.radius/2,spill.y+(y+next[1])*spill.radius/2);});
-      ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.save();
+      // Wet-floor ring, then a glossy water body with a lighter rim and satellite droplets.
+      ctx.fillStyle='rgba(30,22,16,.28)';trace(spill,1.15);ctx.fill();
+      const body=ctx.createRadialGradient?.(spill.x-spill.radius*.3,spill.y-spill.radius*.3,1,spill.x,spill.y,spill.radius*1.3);
+      if(body){body.addColorStop(0,'rgba(190,240,250,.85)');body.addColorStop(.55,'rgba(70,190,215,.72)');body.addColorStop(1,'rgba(30,150,180,.7)');}
+      ctx.fillStyle=body||'rgba(37,186,212,.75)';trace(spill,1);ctx.fill();
+      ctx.strokeStyle='rgba(231,252,255,.9)';ctx.lineWidth=1.4;ctx.stroke();
+      ctx.fillStyle='rgba(70,190,215,.75)';
+      for(const [dx,dy,r] of [[1.45,.2,.13],[1.3,-.5,.09],[-1.55,.35,.11]]){ctx.beginPath();ctx.arc(spill.x+dx*spill.radius,spill.y+dy*spill.radius,r*spill.radius,0,Math.PI*2);ctx.fill();}
+      ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.6;
       ctx.beginPath();ctx.moveTo(spill.x-spill.radius*.65,spill.y-spill.radius*.15);ctx.quadraticCurveTo(spill.x-spill.radius*.4,spill.y-spill.radius*.45,spill.x+spill.radius*.1,spill.y-spill.radius*.4);ctx.stroke();ctx.restore();
     }
   }
