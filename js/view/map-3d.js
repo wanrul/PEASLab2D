@@ -10,11 +10,13 @@ import { translate, onLanguageChange } from '../i18n.js';
 import * as THREE from '../../lib/three/three.module.js';
 import { GLTFLoader } from '../../lib/three/GLTFLoader.js';
 import { OrbitControls } from '../../lib/three/OrbitControls.js';
+import { buildChargingDock, buildCrumpledPaper, buildSodaCan, buildMug, buildFoodBowl, updateDockLight } from './props-3d.js';
 import { createDirtCanvas, dirtSpotStyle, DIRT_VARIANT_COUNT } from './dirt-texture.js';
 import { appState } from '../state.js';
 import { getRobotCameraPose } from './pov-renderer.js';
 import { apartmentCollision } from '../sim/apartment-collision-data.js';
 import { applyApartmentLayout } from './apartment-model-layout.js';
+const PROP_SCALE=2.1;
 const objectLabel = object => object.type==='CUP'?'Mug':object.type==='FOOD'?'Food bowl':object.id==='TRASH_1'?'Paper':'Can';
 
 export class Apartment3DMap {
@@ -456,38 +458,14 @@ export class Apartment3DMap {
   }
 
   createInspectionObjects() {
-    this.chargingDock=new THREE.Group();
-    const dockMaterial=new THREE.MeshStandardMaterial({color:0x5d6876,roughness:.65});
-    const back=new THREE.Mesh(new THREE.BoxGeometry(.55,.38,.08),dockMaterial);back.position.set(0,.19,-.16);
-    const pad=new THREE.Mesh(new THREE.BoxGeometry(.55,.025,.35),dockMaterial);pad.position.y=.012;
-    const contacts=new THREE.Mesh(new THREE.BoxGeometry(.2,.035,.1),new THREE.MeshStandardMaterial({color:0xcbd5e1,metalness:.7}));contacts.position.set(0,.035,-.05);
-    this.chargingDock.add(back,pad,contacts);this.chargingDock.position.copy(this.to3D(this.world.dock.x,this.world.dock.y,.11));
+    this.chargingDock=buildChargingDock();
+    this.chargingDock.position.copy(this.to3D(this.world.dock.x,this.world.dock.y,.11));
     this.scene.add(this.chargingDock);
-    this.scatteredObjects=this.world.objects.map(object=>{
-      const kind=objectLabel(object),mesh=new THREE.Group();
-      const material=color=>new THREE.MeshStandardMaterial({color,roughness:.6});
-      if(kind==='Paper') {
-        const rim=[[-.17,.005,-.11],[-.04,.035,-.16],[.14,.015,-.09],[.17,.03,.09],[0,.005,.15],[-.14,.03,.1]],vertices=[];
-        rim.forEach((point,i)=>vertices.push(0,.065,0,...point,...rim[(i+1)%rim.length]));
-        const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
-        mesh.add(new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0xf2eee4,roughness:.95,side:THREE.DoubleSide,flatShading:true})));
-        const creases=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...rim[0]),new THREE.Vector3(0,.067,0),new THREE.Vector3(...rim[3])]);
-        mesh.add(new THREE.Line(creases,new THREE.LineBasicMaterial({color:0xada89f})));
-      } else if(kind==='Can') {
-        const body=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.25,20),material(0xe05d50));body.position.y=.13;
-        const cap=new THREE.Mesh(new THREE.CylinderGeometry(.092,.092,.012,20),material(0xcbd5e1));cap.position.y=.26;
-        const tab=new THREE.Mesh(new THREE.BoxGeometry(.055,.012,.025),material(0x66717c));tab.position.y=.272;
-        mesh.add(body,cap,tab);
-      } else if(kind==='Mug') {
-        const points=[[0,0],[.1,0],[.12,.035],[.12,.22],[.095,.22],[.095,.045],[0,.045]].map(([x,y])=>new THREE.Vector2(x,y));
-        mesh.add(new THREE.Mesh(new THREE.LatheGeometry(points,24),material(0xf2f4ef)));
-        const handle=new THREE.Mesh(new THREE.TorusGeometry(.075,.018,8,20),material(0xf2f4ef));handle.position.set(.13,.12,0);mesh.add(handle);
-      } else {
-        const points=[[0,0],[.12,0],[.17,.1],[.145,.1],[.105,.025],[0,.025]].map(([x,y])=>new THREE.Vector2(x,y));
-        mesh.add(new THREE.Mesh(new THREE.LatheGeometry(points,24),material(0x4c91bd)));
-        const food=new THREE.Mesh(new THREE.CylinderGeometry(.115,.105,.025,18),material(0x84603d));food.position.y=.05;mesh.add(food);
-      }
-      mesh.traverse(child=>{if(child.isMesh)child.castShadow=true;});
+    this.scatteredObjects=this.world.objects.map((object,index)=>{
+      const kind=objectLabel(object);
+      const mesh=kind==='Paper'?buildCrumpledPaper(index+1):kind==='Can'?buildSodaCan():kind==='Mug'?buildMug():buildFoodBowl();
+      mesh.scale.setScalar(PROP_SCALE); // props are modelled in real metres; the scene runs at roughly 2x (robot is ~1 m wide)
+      mesh.traverse(child=>{if(child.isMesh&&!child.userData.contactShadow)child.castShadow=true;});
       mesh.position.copy(this.to3D(object.x,object.y,.12));this.scene.add(mesh);
       return {object,mesh,kind};
     });
@@ -952,6 +930,8 @@ export class Apartment3DMap {
       this.avatarGroup.position.lerp(avatarPos, 0.3);
       this.avatarGroup.rotation.y = -a.heading + Math.PI / 2;
     }
+
+    updateDockLight(this.chargingDock, this.world.robot, performance.now() / 1000);
 
     // 4. Update Floor Decals (Dirt & Spills)
     this.dirtDecals.forEach(d => {
