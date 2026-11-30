@@ -10,10 +10,15 @@ import { translate, onLanguageChange } from '../i18n.js';
 import * as THREE from '../../lib/three/three.module.js';
 import { GLTFLoader } from '../../lib/three/GLTFLoader.js';
 import { OrbitControls } from '../../lib/three/OrbitControls.js';
+import { buildChargingDock, buildCrumpledPaper, buildSodaCan, buildMug, buildFoodBowl, updateDockLight } from './props-3d.js';
+import { buildCat, buildPerson, animateCharacter } from './characters-3d.js';
+import { attachRobotTools, updateRobotTools } from './robot-tools-3d.js';
+import { createDirtCanvas, dirtSpotStyle, DIRT_VARIANT_COUNT } from './dirt-texture.js';
 import { appState } from '../state.js';
 import { getRobotCameraPose } from './pov-renderer.js';
 import { apartmentCollision } from '../sim/apartment-collision-data.js';
 import { applyApartmentLayout } from './apartment-model-layout.js';
+const PROP_SCALE=2.1;
 const objectLabel = object => object.type==='CUP'?'Mug':object.type==='FOOD'?'Food bowl':object.id==='TRASH_1'?'Paper':'Can';
 
 export class Apartment3DMap {
@@ -384,6 +389,8 @@ export class Apartment3DMap {
     bumper.position.set(0, 0.03, 0.44);
     this.robotGroup.add(bumper);
 
+    attachRobotTools(this.robotGroup);
+
     // Immediately position the robot group at world coordinates
     const initPos = this.to3D(this.world.robot.x, this.world.robot.y, 0.24);
     this.robotGroup.position.copy(initPos);
@@ -393,100 +400,26 @@ export class Apartment3DMap {
   }
 
   create3DCat() {
-    this.catGroup = new THREE.Group();
-
-    // Body
-    const bodyGeom = new THREE.CapsuleGeometry(0.14, 0.32, 8, 16);
-    bodyGeom.rotateX(Math.PI / 2);
-    const catMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 });
-    const body = new THREE.Mesh(bodyGeom, catMat);
-    body.position.y = 0.16;
-    body.castShadow = true;
-    this.catGroup.add(body);
-
-    // Head
-    const headGeom = new THREE.SphereGeometry(0.12, 16, 16);
-    const head = new THREE.Mesh(headGeom, catMat);
-    head.position.set(0, 0.24, 0.24);
-    this.catGroup.add(head);
-
-    // Ears
-    const earGeom = new THREE.ConeGeometry(0.05, 0.1, 8);
-    const earL = new THREE.Mesh(earGeom, catMat);
-    earL.position.set(-0.06, 0.34, 0.24);
-    const earR = new THREE.Mesh(earGeom, catMat);
-    earR.position.set(0.06, 0.34, 0.24);
-    this.catGroup.add(earL);
-    this.catGroup.add(earR);
-
-    // Tail
-    const tailGeom = new THREE.CylinderGeometry(0.025, 0.02, 0.26, 8);
-    tailGeom.rotateX(-Math.PI / 4);
-    const tail = new THREE.Mesh(tailGeom, catMat);
-    tail.position.set(0, 0.22, -0.22);
-    this.catGroup.add(tail);
-
+    this.catGroup = buildCat();
     this.scene.add(this.catGroup);
   }
 
   create3DAvatar() {
-    this.avatarGroup = new THREE.Group();
-
-    // Stylized Operator Humanoid
-    const learnerColor = 0x2563eb;
-
-    // Torso
-    const torsoGeom = new THREE.CylinderGeometry(0.24, 0.20, 0.65, 16);
-    this.avatarMat = new THREE.MeshStandardMaterial({ color: learnerColor, roughness: 0.5 });
-    const torso = new THREE.Mesh(torsoGeom, this.avatarMat);
-    torso.position.y = 0.75;
-    torso.castShadow = true;
-    this.avatarGroup.add(torso);
-
-    // Head
-    const headGeom = new THREE.SphereGeometry(0.18, 16, 16);
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.6 });
-    const head = new THREE.Mesh(headGeom, headMat);
-    head.position.y = 1.25;
-    head.castShadow = true;
-    this.avatarGroup.add(head);
-
+    // Stylized operator: semi-realistic proportions, learner-blue shirt kept for recognisability.
+    this.avatarGroup = buildPerson(0x2563eb);
+    this.avatarMat = this.avatarGroup.userData.shirtMaterial;
     this.scene.add(this.avatarGroup);
   }
 
   createInspectionObjects() {
-    this.chargingDock=new THREE.Group();
-    const dockMaterial=new THREE.MeshStandardMaterial({color:0x5d6876,roughness:.65});
-    const back=new THREE.Mesh(new THREE.BoxGeometry(.55,.38,.08),dockMaterial);back.position.set(0,.19,-.16);
-    const pad=new THREE.Mesh(new THREE.BoxGeometry(.55,.025,.35),dockMaterial);pad.position.y=.012;
-    const contacts=new THREE.Mesh(new THREE.BoxGeometry(.2,.035,.1),new THREE.MeshStandardMaterial({color:0xcbd5e1,metalness:.7}));contacts.position.set(0,.035,-.05);
-    this.chargingDock.add(back,pad,contacts);this.chargingDock.position.copy(this.to3D(this.world.dock.x,this.world.dock.y,.11));
+    this.chargingDock=buildChargingDock();
+    this.chargingDock.position.copy(this.to3D(this.world.dock.x,this.world.dock.y,.11));
     this.scene.add(this.chargingDock);
-    this.scatteredObjects=this.world.objects.map(object=>{
-      const kind=objectLabel(object),mesh=new THREE.Group();
-      const material=color=>new THREE.MeshStandardMaterial({color,roughness:.6});
-      if(kind==='Paper') {
-        const rim=[[-.17,.005,-.11],[-.04,.035,-.16],[.14,.015,-.09],[.17,.03,.09],[0,.005,.15],[-.14,.03,.1]],vertices=[];
-        rim.forEach((point,i)=>vertices.push(0,.065,0,...point,...rim[(i+1)%rim.length]));
-        const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
-        mesh.add(new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0xf2eee4,roughness:.95,side:THREE.DoubleSide,flatShading:true})));
-        const creases=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...rim[0]),new THREE.Vector3(0,.067,0),new THREE.Vector3(...rim[3])]);
-        mesh.add(new THREE.Line(creases,new THREE.LineBasicMaterial({color:0xada89f})));
-      } else if(kind==='Can') {
-        const body=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.25,20),material(0xe05d50));body.position.y=.13;
-        const cap=new THREE.Mesh(new THREE.CylinderGeometry(.092,.092,.012,20),material(0xcbd5e1));cap.position.y=.26;
-        const tab=new THREE.Mesh(new THREE.BoxGeometry(.055,.012,.025),material(0x66717c));tab.position.y=.272;
-        mesh.add(body,cap,tab);
-      } else if(kind==='Mug') {
-        const points=[[0,0],[.1,0],[.12,.035],[.12,.22],[.095,.22],[.095,.045],[0,.045]].map(([x,y])=>new THREE.Vector2(x,y));
-        mesh.add(new THREE.Mesh(new THREE.LatheGeometry(points,24),material(0xf2f4ef)));
-        const handle=new THREE.Mesh(new THREE.TorusGeometry(.075,.018,8,20),material(0xf2f4ef));handle.position.set(.13,.12,0);mesh.add(handle);
-      } else {
-        const points=[[0,0],[.12,0],[.17,.1],[.145,.1],[.105,.025],[0,.025]].map(([x,y])=>new THREE.Vector2(x,y));
-        mesh.add(new THREE.Mesh(new THREE.LatheGeometry(points,24),material(0x4c91bd)));
-        const food=new THREE.Mesh(new THREE.CylinderGeometry(.115,.105,.025,18),material(0x84603d));food.position.y=.05;mesh.add(food);
-      }
-      mesh.traverse(child=>{if(child.isMesh)child.castShadow=true;});
+    this.scatteredObjects=this.world.objects.map((object,index)=>{
+      const kind=objectLabel(object);
+      const mesh=kind==='Paper'?buildCrumpledPaper(index+1):kind==='Can'?buildSodaCan():kind==='Mug'?buildMug():buildFoodBowl();
+      mesh.scale.setScalar(PROP_SCALE); // props are modelled in real metres; the scene runs at roughly 2x (robot is ~1 m wide)
+      mesh.traverse(child=>{if(child.isMesh&&!child.userData.contactShadow)child.castShadow=true;});
       mesh.position.copy(this.to3D(object.x,object.y,.12));this.scene.add(mesh);
       return {object,mesh,kind};
     });
@@ -555,33 +488,47 @@ export class Apartment3DMap {
 
   createFloorDecals() {
     this.dirtDecals=[];this.wetDecals=[];
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-    const context=canvas.getContext('2d');context.clearRect(0,0,256,256);
-    for(let i=0;i<64;i++) {
-      const seed=Math.sin((i+1)*127.1)*43758.5453;
-      const angle=i*2.39996,distance=Math.sqrt(seed-Math.floor(seed))*106;
-      context.fillStyle=['#e5dac5','#c5bcae','#807b73'][i%3];
-      context.beginPath();context.ellipse(128+Math.cos(angle)*distance,128+Math.sin(angle)*distance,2+i%5,1+i%3,angle,0,Math.PI*2);context.fill();
-    }
-    const dustTexture=new THREE.CanvasTexture(canvas);dustTexture.colorSpace=THREE.SRGBColorSpace;
-    const dirtGeometry=new THREE.PlaneGeometry(.65,.58);dirtGeometry.rotateX(-Math.PI/2);
-    const dirtMaterial=new THREE.MeshBasicMaterial({map:dustTexture,transparent:true,alphaTest:.04,depthWrite:false});
-    for(const cell of this.world.dirtCells) {
-      const mesh=new THREE.Mesh(dirtGeometry,dirtMaterial);mesh.position.copy(this.to3D(cell.x,cell.y,.115));mesh.scale.setScalar(cell.radius/12);
-      this.scene.add(mesh);this.dirtDecals.push({cell,mesh});
-    }
+    const dustTextures=Array.from({length:DIRT_VARIANT_COUNT},(_,v)=>{
+      const texture=new THREE.CanvasTexture(createDirtCanvas(v));texture.colorSpace=THREE.SRGBColorSpace;
+      texture.anisotropy=this.renderer?.capabilities?.getMaxAnisotropy?.()||1;return texture;
+    });
+    const dirtGeometry=new THREE.PlaneGeometry(1,1);dirtGeometry.rotateX(-Math.PI/2);
+    this.world.dirtCells.forEach((cell,index)=>{
+      const style=dirtSpotStyle(index);
+      // Lit material so the dirt takes the apartment's lighting instead of looking like a sticker.
+      const material=new THREE.MeshStandardMaterial({map:dustTextures[style.variant],transparent:true,roughness:1,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+      const mesh=new THREE.Mesh(dirtGeometry,material);
+      mesh.position.copy(this.to3D(cell.x,cell.y,.115));mesh.rotation.y=style.rotation;
+      const baseScale=cell.radius/12*style.scale;mesh.scale.setScalar(baseScale);
+      mesh.receiveShadow=true;this.scene.add(mesh);this.dirtDecals.push({cell,mesh,baseScale,fade:1});
+    });
+    // Spilled water: a darker "wet floor" ring under a thin glossy, faintly tinted surface,
+    // plus satellite droplets and a soft specular highlight.
     const outline=[[.42,0],[.35,.22],[.12,.32],[-.12,.26],[-.38,.16],[-.45,-.08],[-.16,-.27],[.12,-.3],[.36,-.15]];
     const shape=new THREE.Shape();shape.moveTo((outline.at(-1)[0]+outline[0][0])/2,(outline.at(-1)[1]+outline[0][1])/2);
     outline.forEach(([x,y],i)=>{const next=outline[(i+1)%outline.length];shape.quadraticCurveTo(x,y,(x+next[0])/2,(y+next[1])/2);});shape.closePath();
-    const waterGeometry=new THREE.ShapeGeometry(shape);waterGeometry.rotateX(-Math.PI/2);
-    const waterMaterial=new THREE.MeshStandardMaterial({color:0x25bad4,transparent:true,opacity:.72,roughness:.12,metalness:.12,depthWrite:false});
+    const waterGeometry=new THREE.ShapeGeometry(shape,24);waterGeometry.rotateX(-Math.PI/2);
+    const ringGeometry=waterGeometry.clone();
+    const highlightGeometry=new THREE.CircleGeometry(.12,24);highlightGeometry.rotateX(-Math.PI/2);highlightGeometry.scale(1.6,1,.55);
+    const dropGeometry=new THREE.CircleGeometry(.035,16);dropGeometry.rotateX(-Math.PI/2);
     const glintGeometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.22,.006,-.06),new THREE.Vector3(-.11,.006,-.12),new THREE.Vector3(.03,.006,-.13)]);
-    const glintMaterial=new THREE.LineBasicMaterial({color:0xe7fcff,transparent:true,opacity:.95});
-    for(const cell of this.world.wetCells) {
-      const mesh=new THREE.Group();mesh.add(new THREE.Mesh(waterGeometry,waterMaterial),new THREE.Line(glintGeometry,glintMaterial));
-      mesh.position.copy(this.to3D(cell.x,cell.y,.12));mesh.scale.setScalar(cell.radius/24);
-      this.scene.add(mesh);this.wetDecals.push({cell,mesh});
-    }
+    const drops=[[.5,.08,1],[.47,-.14,.7],[-.52,.12,.85],[.05,.4,.6],[-.2,-.36,.75]];
+    this.world.wetCells.forEach((cell,index)=>{
+      const materials={
+        water:new THREE.MeshStandardMaterial({color:0x48b8d6,transparent:true,opacity:.5,roughness:.02,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}),
+        ring:new THREE.MeshStandardMaterial({color:0x2a2018,transparent:true,opacity:.32,roughness:.35,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),
+        highlight:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.16,depthWrite:false,toneMapped:false}),
+        glint:new THREE.LineBasicMaterial({color:0xf2fdff,transparent:true,opacity:.9}),
+      };
+      const water=new THREE.Mesh(waterGeometry,materials.water);water.position.y=.004;
+      const ring=new THREE.Mesh(ringGeometry,materials.ring);ring.scale.set(1.14,1,1.14);
+      const highlight=new THREE.Mesh(highlightGeometry,materials.highlight);highlight.position.set(-.12,.008,-.08);highlight.rotation.y=.35;
+      const mesh=new THREE.Group();mesh.add(water,ring,highlight,new THREE.Line(glintGeometry,materials.glint));
+      drops.forEach(([x,z,r],i)=>{if((index+i)%4===3)return;const drop=new THREE.Mesh(dropGeometry,materials.water);drop.position.set(x,.004,z);drop.scale.setScalar(r);mesh.add(drop);});
+      mesh.rotation.y=index*2.1;
+      mesh.position.copy(this.to3D(cell.x,cell.y,.12));const baseScale=cell.radius/24;mesh.scale.setScalar(baseScale);
+      this.scene.add(mesh);this.wetDecals.push({cell,mesh,materials,baseScale,fade:1,base:{water:.5,ring:.32,highlight:.16,glint:.9}});
+    });
   }
 
   // -------------------------------------------------------------
@@ -938,12 +885,29 @@ export class Apartment3DMap {
       this.avatarGroup.rotation.y = -a.heading + Math.PI / 2;
     }
 
+    const nowSeconds = performance.now() / 1000;
+    animateCharacter(this.catGroup, nowSeconds, { stride: 1.4, tail: true });
+    animateCharacter(this.avatarGroup, nowSeconds, { stride: .8 });
+    updateRobotTools(this.robotGroup, appState.installedActuators, this.world.robot, Math.min(.05, nowSeconds - (this.lastToolTime ?? nowSeconds)));
+    this.lastToolTime = nowSeconds;
+    updateDockLight(this.chargingDock, this.world.robot, nowSeconds);
+
     // 4. Update Floor Decals (Dirt & Spills)
     this.dirtDecals.forEach(d => {
-      d.mesh.visible = !d.cell.cleaned;
+      // Visual-only fade: the world's cleaned flag is still the single source of truth.
+      const target = d.cell.cleaned ? 0 : 1;
+      if (d.fade !== target) d.fade = target > d.fade ? 1 : Math.max(0, d.fade - 0.06);
+      d.mesh.visible = d.fade > 0;
+      d.mesh.material.opacity = d.fade;
+      d.mesh.scale.setScalar(d.baseScale * (0.75 + 0.25 * d.fade));
     });
     this.wetDecals.forEach(w => {
-      w.mesh.visible = !w.cell.cleaned;
+      // Mopped spills dry up: the surface fades first, the wet ring lingers slightly.
+      const target = w.cell.cleaned ? 0 : 1;
+      if (w.fade !== target) w.fade = target > w.fade ? 1 : Math.max(0, w.fade - 0.04);
+      w.mesh.visible = w.fade > 0;
+      if (w.materials) for (const [key, material] of Object.entries(w.materials)) material.opacity = w.base[key] * (key === 'ring' ? Math.sqrt(w.fade) : w.fade * w.fade);
+      if (w.baseScale) w.mesh.scale.setScalar(w.baseScale * (0.85 + 0.15 * w.fade));
     });
 
     // 6. Avatar Locomotion Update (Camera-Relative Screen Space & Wall Sliding)
