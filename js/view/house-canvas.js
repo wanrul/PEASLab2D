@@ -1,4 +1,5 @@
 import { translate } from '../i18n.js';
+import { createDirtCanvas, dirtSpotStyle } from './dirt-texture.js';
 /**
  * CollabPEAS - High-Fidelity Realistic Apartment Canvas Engine
  * Directly renders Materials/Apartment.png at full native resolution with high-DPI scaling.
@@ -385,13 +386,11 @@ export class HouseCanvasRenderer {
   renderFloorTargets(ctx) {
     for(const [index,dirt] of this.world.dirtCells.entries()) {
       if(dirt.cleaned)continue;
-      ctx.save();
-      for(let i=0;i<26;i++) {
-        const seed=Math.sin((i+1)*127.1)*43758.5453;
-        const angle=i*2.39996+index*.7,distance=Math.sqrt(seed-Math.floor(seed))*dirt.radius;
-        ctx.fillStyle=['#e5dac5','#c5bcae','#807b73'][i%3];
-        ctx.beginPath();ctx.ellipse(dirt.x+Math.cos(angle)*distance,dirt.y+Math.sin(angle)*distance,1.5+i%3,1+i%2,angle,0,Math.PI*2);ctx.fill();
-      }
+      // Drawn larger than in 3D because the map is viewed zoomed out; the soft shadow keeps it readable on wood.
+      const style=dirtSpotStyle(index),size=dirt.radius*5*style.scale;
+      ctx.save();ctx.translate(dirt.x,dirt.y);ctx.rotate(style.rotation);
+      const halo=ctx.createRadialGradient?.(0,0,0,0,0,size*.34);if(halo){halo.addColorStop(0,'rgba(232,222,200,.55)');halo.addColorStop(.7,'rgba(220,208,184,.25)');halo.addColorStop(1,'rgba(220,208,184,0)');ctx.fillStyle=halo;ctx.beginPath();ctx.ellipse(0,0,size*.34,size*.28,0,0,Math.PI*2);ctx.fill();}
+      ctx.drawImage(createDirtCanvas(style.variant),-size/2,-size/2,size,size);
       ctx.restore();
     }
     const outline=[[1.2,0],[1,.66],[.36,.96],[-.36,.78],[-1.14,.48],[-1.35,-.24],[-.48,-.81],[.36,-.9],[1.08,-.45]];

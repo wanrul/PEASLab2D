@@ -10,6 +10,7 @@ import { translate, onLanguageChange } from '../i18n.js';
 import * as THREE from '../../lib/three/three.module.js';
 import { GLTFLoader } from '../../lib/three/GLTFLoader.js';
 import { OrbitControls } from '../../lib/three/OrbitControls.js';
+import { createDirtCanvas, dirtSpotStyle, DIRT_VARIANT_COUNT } from './dirt-texture.js';
 import { appState } from '../state.js';
 import { getRobotCameraPose } from './pov-renderer.js';
 import { apartmentCollision } from '../sim/apartment-collision-data.js';
@@ -555,21 +556,20 @@ export class Apartment3DMap {
 
   createFloorDecals() {
     this.dirtDecals=[];this.wetDecals=[];
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-    const context=canvas.getContext('2d');context.clearRect(0,0,256,256);
-    for(let i=0;i<64;i++) {
-      const seed=Math.sin((i+1)*127.1)*43758.5453;
-      const angle=i*2.39996,distance=Math.sqrt(seed-Math.floor(seed))*106;
-      context.fillStyle=['#e5dac5','#c5bcae','#807b73'][i%3];
-      context.beginPath();context.ellipse(128+Math.cos(angle)*distance,128+Math.sin(angle)*distance,2+i%5,1+i%3,angle,0,Math.PI*2);context.fill();
-    }
-    const dustTexture=new THREE.CanvasTexture(canvas);dustTexture.colorSpace=THREE.SRGBColorSpace;
-    const dirtGeometry=new THREE.PlaneGeometry(.65,.58);dirtGeometry.rotateX(-Math.PI/2);
-    const dirtMaterial=new THREE.MeshBasicMaterial({map:dustTexture,transparent:true,alphaTest:.04,depthWrite:false});
-    for(const cell of this.world.dirtCells) {
-      const mesh=new THREE.Mesh(dirtGeometry,dirtMaterial);mesh.position.copy(this.to3D(cell.x,cell.y,.115));mesh.scale.setScalar(cell.radius/12);
-      this.scene.add(mesh);this.dirtDecals.push({cell,mesh});
-    }
+    const dustTextures=Array.from({length:DIRT_VARIANT_COUNT},(_,v)=>{
+      const texture=new THREE.CanvasTexture(createDirtCanvas(v));texture.colorSpace=THREE.SRGBColorSpace;
+      texture.anisotropy=this.renderer?.capabilities?.getMaxAnisotropy?.()||1;return texture;
+    });
+    const dirtGeometry=new THREE.PlaneGeometry(1,1);dirtGeometry.rotateX(-Math.PI/2);
+    this.world.dirtCells.forEach((cell,index)=>{
+      const style=dirtSpotStyle(index);
+      // Lit material so the dirt takes the apartment's lighting instead of looking like a sticker.
+      const material=new THREE.MeshStandardMaterial({map:dustTextures[style.variant],transparent:true,roughness:1,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+      const mesh=new THREE.Mesh(dirtGeometry,material);
+      mesh.position.copy(this.to3D(cell.x,cell.y,.115));mesh.rotation.y=style.rotation;
+      const baseScale=cell.radius/12*style.scale;mesh.scale.setScalar(baseScale);
+      mesh.receiveShadow=true;this.scene.add(mesh);this.dirtDecals.push({cell,mesh,baseScale,fade:1});
+    });
     const outline=[[.42,0],[.35,.22],[.12,.32],[-.12,.26],[-.38,.16],[-.45,-.08],[-.16,-.27],[.12,-.3],[.36,-.15]];
     const shape=new THREE.Shape();shape.moveTo((outline.at(-1)[0]+outline[0][0])/2,(outline.at(-1)[1]+outline[0][1])/2);
     outline.forEach(([x,y],i)=>{const next=outline[(i+1)%outline.length];shape.quadraticCurveTo(x,y,(x+next[0])/2,(y+next[1])/2);});shape.closePath();
@@ -940,7 +940,12 @@ export class Apartment3DMap {
 
     // 4. Update Floor Decals (Dirt & Spills)
     this.dirtDecals.forEach(d => {
-      d.mesh.visible = !d.cell.cleaned;
+      // Visual-only fade: the world's cleaned flag is still the single source of truth.
+      const target = d.cell.cleaned ? 0 : 1;
+      if (d.fade !== target) d.fade = target > d.fade ? 1 : Math.max(0, d.fade - 0.06);
+      d.mesh.visible = d.fade > 0;
+      d.mesh.material.opacity = d.fade;
+      d.mesh.scale.setScalar(d.baseScale * (0.75 + 0.25 * d.fade));
     });
     this.wetDecals.forEach(w => {
       w.mesh.visible = !w.cell.cleaned;
