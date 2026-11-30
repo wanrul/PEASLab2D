@@ -12,6 +12,7 @@ import { GLTFLoader } from '../../lib/three/GLTFLoader.js';
 import { OrbitControls } from '../../lib/three/OrbitControls.js';
 import { buildChargingDock, buildCrumpledPaper, buildSodaCan, buildMug, buildFoodBowl, updateDockLight } from './props-3d.js';
 import { buildCat, buildPerson, animateCharacter } from './characters-3d.js';
+import { attachRobotTools, updateRobotTools } from './robot-tools-3d.js';
 import { createDirtCanvas, dirtSpotStyle, DIRT_VARIANT_COUNT } from './dirt-texture.js';
 import { appState } from '../state.js';
 import { getRobotCameraPose } from './pov-renderer.js';
@@ -387,6 +388,8 @@ export class Apartment3DMap {
     const bumper = new THREE.Mesh(bumpGeom, bumpMat);
     bumper.position.set(0, 0.03, 0.44);
     this.robotGroup.add(bumper);
+
+    attachRobotTools(this.robotGroup);
 
     // Immediately position the robot group at world coordinates
     const initPos = this.to3D(this.world.robot.x, this.world.robot.y, 0.24);
@@ -885,6 +888,8 @@ export class Apartment3DMap {
     const nowSeconds = performance.now() / 1000;
     animateCharacter(this.catGroup, nowSeconds, { stride: 1.4, tail: true });
     animateCharacter(this.avatarGroup, nowSeconds, { stride: .8 });
+    updateRobotTools(this.robotGroup, appState.installedActuators, this.world.robot, Math.min(.05, nowSeconds - (this.lastToolTime ?? nowSeconds)));
+    this.lastToolTime = nowSeconds;
     updateDockLight(this.chargingDock, this.world.robot, nowSeconds);
 
     // 4. Update Floor Decals (Dirt & Spills)
