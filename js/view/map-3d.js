@@ -11,6 +11,7 @@ import * as THREE from '../../lib/three/three.module.js';
 import { GLTFLoader } from '../../lib/three/GLTFLoader.js';
 import { OrbitControls } from '../../lib/three/OrbitControls.js';
 import { buildChargingDock, buildCrumpledPaper, buildSodaCan, buildMug, buildFoodBowl, updateDockLight } from './props-3d.js';
+import { buildCat, buildPerson, animateCharacter } from './characters-3d.js';
 import { createDirtCanvas, dirtSpotStyle, DIRT_VARIANT_COUNT } from './dirt-texture.js';
 import { appState } from '../state.js';
 import { getRobotCameraPose } from './pov-renderer.js';
@@ -396,64 +397,14 @@ export class Apartment3DMap {
   }
 
   create3DCat() {
-    this.catGroup = new THREE.Group();
-
-    // Body
-    const bodyGeom = new THREE.CapsuleGeometry(0.14, 0.32, 8, 16);
-    bodyGeom.rotateX(Math.PI / 2);
-    const catMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 });
-    const body = new THREE.Mesh(bodyGeom, catMat);
-    body.position.y = 0.16;
-    body.castShadow = true;
-    this.catGroup.add(body);
-
-    // Head
-    const headGeom = new THREE.SphereGeometry(0.12, 16, 16);
-    const head = new THREE.Mesh(headGeom, catMat);
-    head.position.set(0, 0.24, 0.24);
-    this.catGroup.add(head);
-
-    // Ears
-    const earGeom = new THREE.ConeGeometry(0.05, 0.1, 8);
-    const earL = new THREE.Mesh(earGeom, catMat);
-    earL.position.set(-0.06, 0.34, 0.24);
-    const earR = new THREE.Mesh(earGeom, catMat);
-    earR.position.set(0.06, 0.34, 0.24);
-    this.catGroup.add(earL);
-    this.catGroup.add(earR);
-
-    // Tail
-    const tailGeom = new THREE.CylinderGeometry(0.025, 0.02, 0.26, 8);
-    tailGeom.rotateX(-Math.PI / 4);
-    const tail = new THREE.Mesh(tailGeom, catMat);
-    tail.position.set(0, 0.22, -0.22);
-    this.catGroup.add(tail);
-
+    this.catGroup = buildCat();
     this.scene.add(this.catGroup);
   }
 
   create3DAvatar() {
-    this.avatarGroup = new THREE.Group();
-
-    // Stylized Operator Humanoid
-    const learnerColor = 0x2563eb;
-
-    // Torso
-    const torsoGeom = new THREE.CylinderGeometry(0.24, 0.20, 0.65, 16);
-    this.avatarMat = new THREE.MeshStandardMaterial({ color: learnerColor, roughness: 0.5 });
-    const torso = new THREE.Mesh(torsoGeom, this.avatarMat);
-    torso.position.y = 0.75;
-    torso.castShadow = true;
-    this.avatarGroup.add(torso);
-
-    // Head
-    const headGeom = new THREE.SphereGeometry(0.18, 16, 16);
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.6 });
-    const head = new THREE.Mesh(headGeom, headMat);
-    head.position.y = 1.25;
-    head.castShadow = true;
-    this.avatarGroup.add(head);
-
+    // Stylized operator: semi-realistic proportions, learner-blue shirt kept for recognisability.
+    this.avatarGroup = buildPerson(0x2563eb);
+    this.avatarMat = this.avatarGroup.userData.shirtMaterial;
     this.scene.add(this.avatarGroup);
   }
 
@@ -931,7 +882,10 @@ export class Apartment3DMap {
       this.avatarGroup.rotation.y = -a.heading + Math.PI / 2;
     }
 
-    updateDockLight(this.chargingDock, this.world.robot, performance.now() / 1000);
+    const nowSeconds = performance.now() / 1000;
+    animateCharacter(this.catGroup, nowSeconds, { stride: 1.4, tail: true });
+    animateCharacter(this.avatarGroup, nowSeconds, { stride: .8 });
+    updateDockLight(this.chargingDock, this.world.robot, nowSeconds);
 
     // 4. Update Floor Decals (Dirt & Spills)
     this.dirtDecals.forEach(d => {
