@@ -43,6 +43,7 @@ export function compileLearnerWorkspace(workspace){
     if(b.type==='LEARNER_CALL')return {...n,type:'call',name:f('NAME')};
     if(b.type==='LEARNER_RETURN')return {...n,type:'return'};
     const commands={
+      ROBOT_FOLLOW_ROUTE:()=>['followRoute',{}],ROBOT_FOLLOW_DESTINATION:()=>['followDestination',{}],
       ROBOT_MOVE:()=>['move',{direction:f('DIRECTION'),distance:input('DISTANCE')}],ROBOT_TURN:()=>['turn',{direction:f('DIRECTION'),angle:input('ANGLE')}],ROBOT_HEADING:()=>['heading',{angle:input('ANGLE')}],ROBOT_SPEED:()=>['speed',{value:input('VALUE')}],ROBOT_STOP:()=>['stop',{}],
       ROBOT_VACUUM:()=>['vacuum',{state:f('STATE')}],ROBOT_MOP:()=>['mop',{state:f('STATE')}],ROBOT_ARM:()=>['arm',{state:f('STATE'),distance:input('DISTANCE')}],ROBOT_GRIPPER:()=>['gripper',{state:f('STATE')}],ROBOT_DOCK:()=>['dock',{state:f('STATE')}],ROBOT_GOAL:()=>['goal',{target:f('TARGET')}],ROBOT_GOAL_POSITION:()=>['goalPosition',{position:input('POSITION')}],ROBOT_BIN:()=>['bin',{}],ROBOT_LED:()=>['led',{color:f('COLOR')}],ROBOT_SOUND:()=>['sound',{sound:f('SOUND')}]
     };

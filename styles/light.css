@@ -336,9 +336,9 @@ html[lang="zh-CN"] .module-card, html[lang="zh-CN"] .palette-block-card { line-h
 .sensor-floating-preview h3 { margin:0; font-size:17px; }
 .sensor-floating-preview h4 { margin:0 0 8px; font-size:13px; }
 .sensor-body-preview { position:relative; aspect-ratio:320 / 260; }
-.sensor-body-preview svg { display:block; width:100%; height:100%; }
-.sensor-body-slot { position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center; width:34px; height:34px; padding:0; border:2px dashed #94a3b8; border-radius:8px; background:#fff; color:#64748b; font-size:20px; cursor:default; }
-.sensor-body-slot.mounted { cursor:pointer; border-style:solid; border-color:#0284c7; background:#e0f2fe; }
+.sensor-body-preview canvas { display:block; width:100%; height:100%; filter:drop-shadow(0 12px 12px #0f172a26); }
+.sensor-body-slot { position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center; width:26px; height:26px; padding:0; border:1.5px dashed #94a3b8; border-radius:6px; background:#ffffffc9; color:#64748b; font-size:17px; cursor:default; }
+.sensor-body-slot.mounted { cursor:pointer; border-style:solid; border-color:#0284c7; background:#e0f2feb3; font-size:15px; transform:translate(-50%,-100%); }
 .installed-sensor-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; max-height:240px; overflow-y:auto; margin-bottom:12px; }
 .installed-sensor-list > p { grid-column:1 / -1; margin:0; color:var(--text-muted); font-size:13px; }
 .installed-sensor-name { display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left; padding:7px 8px; border:1px solid #bae6fd; border-radius:7px; background:#f0f9ff; color:var(--text-main); font-size:12px; line-height:1.4; cursor:pointer; }
@@ -361,3 +361,8 @@ html[lang="zh-CN"] .module-card, html[lang="zh-CN"] .palette-block-card { line-h
 .logic-board.expanded .logic-board-header h3 { display:block; margin:0; font-size:18px; }
 .logic-board.expanded .blockly-host { flex:1; height:0; min-height:0; border:0; border-radius:0; }
 #logicBoardDialog > .blocklyWidgetDiv, #logicBoardDialog > .blocklyDropDownDiv, #logicBoardDialog > .blocklyTooltipDiv { position:fixed!important; }
+
+/* Provided-route teaching and factual runtime feedback. */
+.logic-responsibilities{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;background:#f1f7fc;border:1px solid var(--border-color);border-radius:10px;font-size:13px;line-height:1.45}.logic-responsibilities p{font-size:13px}.logic-tutorial{padding:10px 12px;border:1px solid var(--border-color);border-radius:8px;font-size:13px;line-height:1.5}.logic-tutorial summary{cursor:pointer;font-weight:600;color:#036b99}.logic-tutorial ol{padding-left:20px}.run-status{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #93c5de;background:#f0f9ff;border-radius:10px;margin:12px 0;font-size:14px}.run-status span{color:#475569}.criteria-table th,.criteria-table td{overflow-wrap:anywhere}.criteria-table td:last-child{font-weight:400;min-width:0}.criteria-table th:nth-child(3),.criteria-table td:nth-child(3){font-weight:600}@media(max-width:700px){.logic-responsibilities{grid-template-columns:1fr}}
+
+.criteria-table{table-layout:fixed}.criteria-table th,.criteria-table td{overflow-wrap:break-word;word-break:normal}.criteria-table th:first-child{width:30%}.criteria-table th:nth-child(2){width:50%}.criteria-table th:nth-child(3){width:20%}.criterion-feedback{font-size:12px;line-height:1.45;color:#475569;margin:8px 0 0}.criterion-feedback strong{font-weight:500}

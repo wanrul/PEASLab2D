@@ -604,7 +604,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   function updateHudEvidence() {
     if (hudTickText) hudTickText.innerText = `Tick ${simEngine.tickCount}`;
     const criteria = document.getElementById('hudCriteria');
-    if (criteria) criteria.textContent = simEngine.criteriaResults.map(c=>`${c.observed}: ${c.status}`).join(' · ') + ` · ${simEngine.elapsedSeconds.toFixed(1)} seconds elapsed`;
+    if (criteria) {const status=simEngine.getRunStatus();criteria.textContent = `${status.label} · ${status.detail} · ${simEngine.elapsedSeconds.toFixed(1)} seconds elapsed`;}
   }
   appState.on('tick', () => {
     updateHudEvidence();

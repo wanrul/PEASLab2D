@@ -1,3 +1,5 @@
+import {followProvidedRoute} from './provided-route.js';
+import {SENSORS_CATALOG} from '../data/sensors.js';
 import {appState} from '../state.js';
 import {recordCleanedFloor,buildFloorCoverageGrid} from './floor-coverage.js';
 import {sound} from '../view/audio.js';
@@ -8,7 +10,7 @@ const position=r=>({x:r.x/meter,y:r.y/meter});
 const angleTo=(r,e)=>(Math.atan2(e.y-r.y,e.x-r.x)-r.heading)*180/Math.PI;
 const unavailable=v=>v===undefined||v===null||['UNKNOWN','NOT_INSTALLED','NOT_MODELLED'].includes(v);
 export const learnerEngineMethods={
-  resetLearnerRuntime(){this.learnerVariables=Object.create(null);this.learnerMotion={};this.learnerMemory={cells:new Map(),path:[],parents:new Map(),current:null};this.visitedFloorCells=new Set();this.learnerEvents=[];this.wallCollisions=0;this.authoredLowThreshold=null;this.currentLearnerTask=null;this.chargeResumed=false;this.wasDocked=false;this.dockCycleReleased=false;},
+  resetLearnerRuntime(){this.learnerVariables=Object.create(null);this.learnerMotion={};this.learnerMemory={cells:new Map(),path:[],parents:new Map(),current:null};this.visitedFloorCells=new Set();this.learnerEvents=[];this.wallCollisions=0;this.authoredLowThreshold=null;this.currentLearnerTask=null;this.providedRouteRuntime=null;this.routeMessage=null;this.chargeResumed=false;this.wasDocked=false;this.dockCycleReleased=false;},
   directionalDistance(direction){
     const r=this.world.robot,a=r.heading+(relative[direction]??0);let distance=this.raycastObstacle(r.x,r.y,a);
     for(const entity of [this.world.cat,this.world.avatar]){const dx=entity.x-r.x,dy=entity.y-r.y,along=dx*Math.cos(a)+dy*Math.sin(a),across=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a)),radius=entity.radius||12;if(along>0&&across<radius+r.radius)distance=Math.min(distance,Math.max(0,along-radius));}
@@ -16,7 +18,7 @@ export const learnerEngineMethods={
   },
   learnerRead(n,p){
     const r=this.world.robot;if(n.sensor==='STATE'){const fields={stopped:r.isStopped,vacuum:r.vacuumActive,mop:r.mopDeployed,arm:r.armExtended,gripping:Boolean(r.heldObject),charging:r.isCharging,docked:r.isDocked,movementBlocked:this.lastMovementBlocked===true,goal:this.selectedGoal||'NONE',stage:appState.currentStage,width:r.radius*2/meter,speed:r.speed*this.tickRateHz/meter,goalPosition:this.destination()?position(this.destination()):null};return fields[n.field]??null;}
-    if(!appState.installedSensors.has(n.sensor))return null;
+    if(!appState.installedSensors.has(n.sensor)){this.programDiagnostic={nodeId:n.id,decide:`Missing sensor: ${SENSORS_CATALOG.find(s=>s.id===n.sensor)?.name||n.sensor}`};return null;}
     if(n.sensor==='SENSE_04')return n.field==='distance'?this.directionalDistance(n.direction||'front'):p.SENSE_04;
     if(n.sensor==='SENSE_05')return this.world.dirtCells.some(d=>!d.cleaned&&Math.hypot(r.x-d.x,r.y-d.y)<d.radius+10)?'DIRTY':'CLEAN';
     if(n.sensor==='SENSE_06')return this.world.wetCells.some(w=>!w.cleaned&&Math.hypot(r.x-w.x,r.y-w.y)<w.radius+10)?'WET':'DRY';
@@ -59,9 +61,23 @@ export const learnerEngineMethods={
     recordCleanedFloor(this.floorCoverageGrid,this.visitedFloorCells,this.tickStart||r,r,r.radius);
   },
   navigationCoveragePercent(){if(!this.visitedFloorCells.size)return 0;if(!this.floorCoverageGrid)this.floorCoverageGrid=buildFloorCoverageGrid(this.world);return this.floorCoverageGrid.size?Math.min(100,this.visitedFloorCells.size/this.floorCoverageGrid.size*100):0;},
+  getRunStatus(){
+    const r=this.world.robot,events=this.learnerEvents||[];
+    if(this.programDiagnostic)return {label:this.programDiagnostic.decide.startsWith('Path blocked')?'Path blocked':'Check your program',detail:this.programDiagnostic.decide};
+    if(this.criteriaResults?.length&&this.criteriaResults.every(c=>c.status==='Achieved'))return {label:appState.currentStage===1?'Patrol complete':'Coverage goal reached',detail:'All current criteria are met. End the run to record the result.'};
+    if(r.isDocked)return {label:'Charging at dock',detail:'Your charging rules decide when to disconnect and resume.'};
+    if(r.battery<=0)return {label:'Battery empty',detail:'Review the low-battery threshold and return-to-dock rules.'};
+    if(r.isStopped){const task=events.find(e=>e.action==='stop')?.taskId;return {label:task==='TASK_4'?'Waiting for cat to move away':'Movement paused by your rules',detail:'Movement resumes when the stopping condition clears.'};}
+    if(r.speed<=0)return {label:'Speed is zero',detail:'Set a positive speed to resume movement.'};
+    const moving=this.tickStart&&Math.hypot(r.x-this.tickStart.x,r.y-this.tickStart.y)>.001;
+    if(r.isSlow&&moving)return {label:events.some(e=>e.taskId==='TASK_5'&&e.action==='speed')?'Moving slowly near person':'Moving at reduced speed',detail:'Your speed rules decide when to restore normal speed.'};
+    if(this.routeMessage)return {label:this.routeMessage,detail:'The system supplies the route; your rules control when it runs.'};
+    return {label:'Add behavior rules',detail:'No movement command is active. Check empty conditions and actions.'};
+  },
   performLearnerCommand(command,args,nodeId){
-    const r=this.world.robot,required={move:['ACTUATOR_WHEELS','ACTUATOR_ROTATION'],turn:['ACTUATOR_ROTATION'],heading:['ACTUATOR_ROTATION'],stop:['ACTUATOR_ESTOP'],speed:['ACTUATOR_WHEELS'],vacuum:['ACTUATOR_VACUUM'],mop:['ACTUATOR_MOP'],arm:[args.state==='retract'?'ACTUATOR_ARM_RET':'ACTUATOR_ARM_EXT'],gripper:[args.state==='open'?'ACTUATOR_GRIP_OPEN':'ACTUATOR_GRIP_CLOSE'],dock:['ACTUATOR_DOCK_PIN'],bin:['ACTUATOR_BIN_OPEN'],led:['ACTUATOR_LED'],sound:['ACTUATOR_SPEAKER'],goal:[],goalPosition:[]}[command];
+    const r=this.world.robot,required={followRoute:['ACTUATOR_WHEELS','ACTUATOR_ROTATION'],followDestination:['ACTUATOR_WHEELS','ACTUATOR_ROTATION'],move:['ACTUATOR_WHEELS','ACTUATOR_ROTATION'],turn:['ACTUATOR_ROTATION'],heading:['ACTUATOR_ROTATION'],stop:['ACTUATOR_ESTOP'],speed:['ACTUATOR_WHEELS'],vacuum:['ACTUATOR_VACUUM'],mop:['ACTUATOR_MOP'],arm:[args.state==='retract'?'ACTUATOR_ARM_RET':'ACTUATOR_ARM_EXT'],gripper:[args.state==='open'?'ACTUATOR_GRIP_OPEN':'ACTUATOR_GRIP_CLOSE'],dock:['ACTUATOR_DOCK_PIN'],bin:['ACTUATOR_BIN_OPEN'],led:['ACTUATOR_LED'],sound:['ACTUATOR_SPEAKER'],goal:[],goalPosition:[]}[command];
     if(!required||required.some(id=>!appState.installedActuators.has(id))){this.programDiagnostic={nodeId,decide:`Missing actuator: ${required?.filter(id=>!appState.installedActuators.has(id)).join(', ')||command}`};return 'blocked';}
+    if(command==='followRoute'||command==='followDestination')return followProvidedRoute(this,command==='followDestination');
     if(command==='move'){
       if(!Number.isFinite(args.distance)||args.distance<=0||args.distance>20)return 'blocked';
       if(!this.canDrive()||r.isStopped)return 'waiting';

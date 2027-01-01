@@ -9,7 +9,7 @@ export const STAGE_CRITERIA=Object.freeze(Object.fromEntries(PILOT_STAGES.map(({
   minCatEncounters:1,maxCatViolations:0,minHumanEncounters:1,maxHumanViolations:0,minHumanResumes:1,lowBatteryPercent:30,speedLimitSeconds:null
 })])));
 export const TASK_PURPOSES=Object.freeze({
-  TASK_1:{purpose:'Visit the reachable apartment, decide how to move around obstacles, respond safely to animals and people, and return to charge.',priorities:[['thorough','Thorough cleaning'],['speed','Speed']]},
+  TASK_1:{purpose:'Follow the provided route. Define safety, charging and resume rules.',priorities:[['thorough','Thorough cleaning'],['speed','Speed']]},
   TASK_2:{purpose:'Vacuum the floor and mop spills. Keep suction off water. Choose the floor cleaning coverage goal.',priorities:[['thorough','Thorough cleaning'],['speed','Speed']]},
   TASK_3:{purpose:'Pick up scattered objects and place each at its correct destination.',priorities:[['correct','Correct sorting']]},
   TASK_4:{purpose:'Define your animal response and when movement can continue.',priorities:[['safe','Safe response']]},
@@ -25,7 +25,7 @@ export function criterionDescriptions(stageId,criteria=STAGE_CRITERIA){const c=c
     ...(Number.isFinite(c.speedLimitSeconds)?[{id:'speed',taskId:null,label:`Complete the current tasks within ${c.speedLimitSeconds} seconds`}]:[])
   ];
   return [
-  {id:'navigation',taskId:'TASK_1',label:stageId===1?'Visit all reachable floor area':'Continue learner-authored navigation'},
+  {id:'navigation',taskId:'TASK_1',label:stageId===1?'Visit all reachable floor area':'Continue navigation with your behavior rules'},
   ...(Number.isFinite(c.floorFraction)?[{id:'cleaning',taskId:'TASK_2',label:`Clean at least ${c.floorFraction*100}% of cleanable floor area`}]:[]),
   ...(Number.isFinite(c.spillFraction)?[{id:'spills',taskId:'TASK_2',label:'Mop every spill once; keep suction off liquid'}]:[]),
   ...(Number.isFinite(c.sortedFraction)?[{id:'sorting',taskId:'TASK_3',label:'Place all required objects at their correct destinations'}]:[]),

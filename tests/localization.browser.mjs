@@ -62,7 +62,7 @@ try {
   await toggle('zh-CN');
   assert.equal(await page.evaluate(()=>savedWorkspace===robotBlockWorkspace&&savedBlock===robotBlockWorkspace.getBlockById(savedBlock.id)),true);
   assert.deepEqual(await page.evaluate(()=>({x:robotBlockWorkspace.scrollX,y:robotBlockWorkspace.scrollY,scale:robotBlockWorkspace.scale})),await page.evaluate(()=>workspacePosition));
-  assert.match(await page.locator('.structured-editor header').innerText(),/[\u3400-\u9fff]/);
+  assert.match(await page.locator('.structured-editor > header').innerText(),/[\u3400-\u9fff]/);
   console.log('Mounting and rule selection preserved; checking running simulation');
   // Real run remains active with the same run ID and advancing clock.
   await page.evaluate(()=>{testState.setProgram([{id:'browser-behavior',type:'behavior',taskId:'TASK_1',priority:1,body:[{id:'browser-action',type:'action',command:'ACT_09'}]}]);testState.unlockedStep=6;window.openStepModal(6);window.simEngine.start();});
@@ -71,7 +71,7 @@ try {
   await toggle('en'); await toggle('zh-CN'); await page.waitForTimeout(250);
   const runAfter=await page.evaluate(()=>({id:simEngine.runId,tick:simEngine.tickCount,running:testState.simRunning,starts:testLog.events?.filter(e=>e.event==='RUN_STARTED').length,ends:testState.runHistory.length}));
   assert.equal(runAfter.id,runBefore.id); assert.equal(runAfter.running,true); assert.ok(runAfter.tick>runBefore.tick); assert.equal(runAfter.starts,runBefore.starts); assert.equal(runAfter.ends,runBefore.ends);
-  assert.match(await page.locator('#criterionResults').innerText(),/灰尘网格已清洁/);
+  assert.match(await page.locator('#criterionResults').innerText(),/巡航覆盖率/);
   await page.locator('#observationNote').fill('Run');
   await page.locator('[data-stamp="?"]').click();
   await toggle('en'); await toggle('zh-CN');

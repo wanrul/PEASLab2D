@@ -1,6 +1,6 @@
 import {appState} from '../state.js';
 export const LEARNER_SCAFFOLDS=[
-  {taskId:'TASK_1',name:'Driving route'}, {taskId:'TASK_4',name:'Animal response'},
+  {taskId:'TASK_1',name:'Driving'}, {taskId:'TASK_4',name:'Animal response'},
   {taskId:'TASK_5',name:'Human response'}, {taskId:'TASK_6',name:'Charging and resume'},
   {taskId:'TASK_2',name:'Vacuum and mop'}, {taskId:'TASK_3',name:'Pick up and sort'}
 ];
@@ -25,6 +25,8 @@ export function learnerDefinitions(){return [
   output('READING_AVAILABLE','reading %1 is available',[val('VALUE')],45,'UNKNOWN is not false. Test availability explicitly.'),
   output('LIST_CONTAINS','list %1 contains %2',[val('LIST'),val('ITEM')],45),
   output('LIST_EMPTY','list %1 is empty',[val('LIST')],45),
+  statement('ROBOT_FOLLOW_ROUTE','FOLLOW PROVIDED ROUTE',[],'System-provided coverage route. Requires Floor Map Sensor, Distance Sensor, Wheel Drive and Body Rotation. Your rules decide when it runs.'),
+  statement('ROBOT_FOLLOW_DESTINATION','FOLLOW ROUTE TO SELECTED DESTINATION',[],'Travels safely to the destination you selected. Does not connect, pick up or release automatically.'),
   statement('ROBOT_MOVE','MOVE %1 by %2 m',[drop('DIRECTION',[['forward','forward'],['backward','backward']]),val('DISTANCE')],'Moves only the specified distance; never selects a detour.'),
   statement('ROBOT_TURN','TURN %1 by %2 degrees',[drop('DIRECTION',[['left','left'],['right','right']]),val('ANGLE')]),
   statement('ROBOT_HEADING','SET HEADING to %1 degrees',[val('ANGLE')]),
@@ -32,7 +34,7 @@ export function learnerDefinitions(){return [
   statement('ROBOT_STOP','STOP MOVEMENT this cycle',[]),
   ...[['ROBOT_VACUUM','VACUUM',[['on','on'],['off','off']]],['ROBOT_MOP','MOP',[['deploy','deploy'],['retract','retract']]],['ROBOT_GRIPPER','GRIPPER',[['close','close'],['open','open']]],['ROBOT_DOCK','DOCK CONNECTOR',[['engage','engage'],['release','release']]]].map(([type,label,options])=>statement(type,`${label} %1`,[drop('STATE',options)])),
   statement('ROBOT_ARM','ARM %1 distance %2 m',[drop('STATE',[['extend','extend'],['retract','retract']]),val('DISTANCE')]),
-  statement('ROBOT_GOAL','SET DESTINATION %1',[drop('TARGET',[['DOCK','DOCK'],['BIN','BIN'],['TABLE','TABLE'],['NONE','NONE']])],'Selects a target only. You must write the movement rules.'),
+  statement('ROBOT_GOAL','SET DESTINATION %1',[drop('TARGET',[['DOCK','DOCK'],['BIN','BIN'],['TABLE','TABLE'],['NONE','NONE']])],'Selects a target only. Add FOLLOW ROUTE TO SELECTED DESTINATION to travel there.'),
   statement('ROBOT_GOAL_POSITION','SET DESTINATION to position %1',[val('POSITION')],'Stores your chosen position; does not plan or follow a path.'),
   statement('ROBOT_BIN','OPEN BIN LID',[]),
   statement('ROBOT_LED','SET LED %1',[drop('COLOR',[['red','red'],['amber','amber'],['blue','blue']])]),
@@ -63,7 +65,7 @@ export function learnerToolbox(){
   return {kind:'categoryToolbox',contents:[
     group('Sense',205,['READ_DISTANCE','READ_ANIMAL','READ_PERSON','READ_DIRT','READ_WET','READ_BATTERY','READ_POSITION','READ_DESTINATION','READ_VISION','READ_GRIP','READ_WEIGHT','READ_TIMER','READ_LIGHT','READ_SOUND','READ_EDGE','READ_STATE'].map(t=>block(t))),
     group('Condition',45,['VALUE_COMPARE','logic_operation','logic_negate','READING_AVAILABLE','LIST_CONTAINS','LIST_EMPTY','logic_boolean'].map(t=>block(t))),
-    group('Action',155,[block('ROBOT_MOVE',null,{DISTANCE:number(.1)}),block('ROBOT_TURN',null,{ANGLE:number(90)}),block('ROBOT_HEADING',null,{ANGLE:number(0)}),block('ROBOT_SPEED',null,{VALUE:number(.4)}),...['ROBOT_STOP','ROBOT_VACUUM','ROBOT_MOP'].map(t=>block(t)),block('ROBOT_ARM',null,{DISTANCE:number(.6)}),...['ROBOT_GRIPPER','ROBOT_DOCK','ROBOT_GOAL','ROBOT_GOAL_POSITION','ROBOT_BIN','ROBOT_LED','ROBOT_SOUND'].map(t=>block(t))]),
+    group('Action',155,[block('ROBOT_FOLLOW_ROUTE'),block('ROBOT_FOLLOW_DESTINATION'),block('ROBOT_MOVE',null,{DISTANCE:number(.1)}),block('ROBOT_TURN',null,{ANGLE:number(90)}),block('ROBOT_HEADING',null,{ANGLE:number(0)}),block('ROBOT_SPEED',null,{VALUE:number(.4)}),...['ROBOT_STOP','ROBOT_VACUUM','ROBOT_MOP'].map(t=>block(t)),block('ROBOT_ARM',null,{DISTANCE:number(.6)}),...['ROBOT_GRIPPER','ROBOT_DOCK','ROBOT_GOAL','ROBOT_GOAL_POSITION','ROBOT_BIN','ROBOT_LED','ROBOT_SOUND'].map(t=>block(t))]),
     group('Control',265,[
       group('Program structure',265,['LEARNER_BEHAVIOR','controls_if','controls_repeat_ext','controls_whileUntil','LEARNER_FOREACH','controls_flow_statements','WAIT_SECONDS','WAIT_UNTIL','LEARNER_DEFINE','LEARNER_CALL','LEARNER_RETURN'].map(t=>block(t))),
       group('Values and calculations',265,['math_number','text','STATUS_VALUE','SET_LEARNER_VARIABLE','GET_LEARNER_VARIABLE','math_arithmetic','math_single','TASK_SETTING'].map(t=>block(t))),

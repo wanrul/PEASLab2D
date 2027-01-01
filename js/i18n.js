@@ -16,6 +16,9 @@ export function onLanguageChange(callback) { listeners.add(callback); return () 
 // Anchored templates accept only application-authored sentences. User text is excluded
 // at its DOM boundary, rather than guessed from the words a participant writes.
 const templates = [
+  [/^([\d.]+)% visited; (\d+) blocked moves$/, (a,b) => `${a}% 已访问；${b} 次移动受阻`],
+  [/^(\d+) moving encounters; (\d+) stops; (\d+) safe detours; (\d+) unsafe crossings$/, (a,b,c,d) => `${a} 次移动中相遇；${b} 次停止；${c} 次安全绕行；${d} 次不安全经过`],
+  [/^Missing sensor: (.+)$/, a => `缺少 Sensor：${a}`],
   [/^STAGE (\d+) OF (\d+) · STEP (\d+) OF (\d+)$/, (a,b,c,d) => `阶段 ${a} / ${b} · 步骤 ${c} / ${d}`],
   [/^Programs configured for (\d+) active behavior groups\.$/, a => `已为 ${a} 个当前行为组编写程序。`],
   [/^Unavailable input: (SENSE_\d+) \((.+)\)$/, (a,b) => `输入不可用：${a}（${b}）`],

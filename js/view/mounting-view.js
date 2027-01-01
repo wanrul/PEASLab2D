@@ -3,6 +3,7 @@ import { SENSORS_CATALOG } from '../data/sensors.js';
 import { ACTUATORS_CATALOG } from '../data/actuators.js';
 import { TASKS_CATALOG } from '../data/tasks.js';
 import { sound } from './audio.js';
+import { renderRobotAssembly } from './robot-assembly.js';
 
 const orders = {};
 const slots = { sensor: Array(11).fill(null), actuator: Array(10).fill(null) };
@@ -45,14 +46,14 @@ function renderClickMounting(container, kind) {
   const preview = globalThis.document?.getElementById('sensorAssemblyPreview');
   if (preview) { preview.dataset.kind = kind; preview.setAttribute('aria-label',sensor?'Robot sensor preview':'Robot actuator preview'); }
   if (preview) preview.innerHTML = `<h3>Robot preview</h3><div class="sensor-body-preview">
-    <svg viewBox="0 0 320 260" aria-hidden="true"><ellipse cx="160" cy="151" rx="145" ry="91" fill="#94a3b8"/><ellipse cx="160" cy="125" rx="145" ry="101" fill="#e2e8f0" stroke="#64748b" stroke-width="3"/><ellipse cx="160" cy="125" rx="134" ry="91" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/><ellipse cx="160" cy="125" rx="29" ry="23" fill="#cbd5e1"/><path d="M77 207 Q160 246 243 207" fill="none" stroke="#475569" stroke-width="9" stroke-linecap="round"/></svg>
     <div class="sensor-body-slots" role="group" aria-label="${sensor?'Sensor slots':'Actuator slots'}">${slots[kind].slice(0,capacity).map((id,index) => {
-      const item = catalog.find(sensor => sensor.id === id), angle = index * Math.PI * 2 / capacity - Math.PI / 2;
-      return `<button type="button" class="sensor-body-slot ${item?'mounted':''}" data-mount-index="${index}" ${item?`data-attached-${kind}="${id}"`:''} style="left:${50+33*Math.cos(angle)}%;top:${48+29*Math.sin(angle)}%" aria-label="${item?item.name:(sensor?'Empty sensor slot':'Empty actuator slot')}" title="${item?item.name:(sensor?'Empty sensor slot':'Empty actuator slot')}">${item?item.icon:'+'}</button>`;
+      const item = catalog.find(sensor => sensor.id === id);
+      return `<button type="button" class="sensor-body-slot ${item?'mounted':''}" data-mount-index="${index}" ${item?`data-attached-${kind}="${id}"`:''} aria-label="${item?item.name:(sensor?'Empty sensor slot':'Empty actuator slot')}" title="${item?item.name:(sensor?'Empty sensor slot':'Empty actuator slot')}">${item?item.icon:'+'}</button>`;
     }).join('')}</div></div><h4>${sensor?'Installed Sensors':'Installed Actuators'}</h4><div class="installed-sensor-list">${slots[kind].filter(Boolean).map(id => {
       const item = catalog.find(sensor => sensor.id === id);
       return `<button type="button" class="installed-sensor-name" data-remove-${kind}="${id}" title="${item.name}"><span>${item.name}</span><span aria-hidden="true">×</span></button>`;
     }).join('') || (sensor?'<p>No Sensors installed yet.</p>':'<p>No Actuators installed yet.</p>')}</div><button class="btn btn-outline mounting-pov">See what your robot sees</button>`;
+  if (preview) renderRobotAssembly(preview.querySelector('.sensor-body-preview'), kind, slots);
   const toggle = id => {
     const result = sensor ? appState.toggleSensor(id) : appState.toggleActuator(id);
     if (!result.success) { container.querySelector('.mount-gate').textContent = result.reason || `Up to ${capacity} mounted. Remove or replace a module.`; return; }

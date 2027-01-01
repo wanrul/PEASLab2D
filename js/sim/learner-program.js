@@ -69,7 +69,7 @@ export function learnerValue(n,engine,p){
 function legacyCommand(n){return {ACT_01:['move',{direction:'forward',distance:.1}],ACT_02:['move',{direction:'backward',distance:.1}],ACT_03:['turn',{direction:'left',angle:90}],ACT_04:['turn',{direction:'right',angle:90}],ACT_05:['turn',{direction:'right',angle:180}],ACT_06:['stop',{}],ACT_07:['speed',{value:.4}],ACT_08:['speed',{value:1}],ACT_09:['vacuum',{state:'on'}],ACT_10:['vacuum',{state:'off'}],ACT_11:['mop',{state:'deploy'}],ACT_12:['mop',{state:'retract'}],ACT_13:['arm',{state:'extend',distance:.6}],ACT_16:['arm',{state:'retract',distance:.6}],ACT_14:['gripper',{state:'close'}],ACT_15:['gripper',{state:'open'}],ACT_17:['dock',{state:'engage'}],ACT_27:['dock',{state:'release'}],ACT_24:['goal',{target:'BIN'}],ACT_25:['goal',{target:'TABLE'}],ACT_26:['goal',{target:'DOCK'}],ACT_21:['bin',{}],ACT_18:['led',{color:'red'}],ACT_19:['led',{color:'amber'}],ACT_20:['led',{color:'blue'}],ACT_22:['sound',{sound:'beep'}],ACT_23:['sound',{sound:'chime'}]}[n.command];}
 /** Bounded cooperative interpreter. Only authored primitive commands can move the robot. */
 export function runLearnerProgram(engine,program,p,state){
-  engine.programReads=[];engine.programDiagnostic=null;
+  engine.programReads=[];engine.programDiagnostic=null;engine.routeMessage=null;
   const memory=engine.programRuntime,claims=new Map(),used=new Set(),events=[];let budget=1024,frame='';
   const runtimeKey=id=>frame?`${frame}/${id}`:id;
   const definitions=new Map(program.filter(n=>n.type==='procedure').map(n=>[n.name,n]));
@@ -84,7 +84,7 @@ export function runLearnerProgram(engine,program,p,state){
       const [command,raw]=n.type==='action'?(legacyCommand(n)||['unknown',{}]):[n.command,n.args];
       const args=Object.fromEntries(Object.entries(raw).map(([k,x])=>[k,typeof x==='object'?value(x):x]));
       if(Object.values(args).some(x=>x===null)){engine.programDiagnostic={nodeId:n.id,decide:'Unavailable command input'};return 'wait';}
-      const resource=({move:'motion',turn:'motion',heading:'motion',stop:'motion',speed:'speed',vacuum:'vacuum',mop:'mop',arm:'arm',gripper:'gripper',dock:'dock',goal:'goal',goalPosition:'goal',bin:'bin',led:'led',sound:'sound'})[command]||command;
+      const resource=({followRoute:'motion',followDestination:'motion',move:'motion',turn:'motion',heading:'motion',stop:'motion',speed:'speed',vacuum:'vacuum',mop:'mop',arm:'arm',gripper:'gripper',dock:'dock',goal:'goal',goalPosition:'goal',bin:'bin',led:'led',sound:'sound'})[command]||command;
       if((claims.has(resource)&&claims.get(resource)!==current.id)||used.has(resource))return 'wait';
       claims.set(resource,current.id);used.add(resource);
       const result=engine.performLearnerCommand(command,args,runtimeKey(n.id));
@@ -92,7 +92,7 @@ export function runLearnerProgram(engine,program,p,state){
       return result==='done'?'done':'wait';
     }
     if(n.type==='if'){
-      let selected=-1;for(let i=0;i<n.branches.length;i++){const x=value(n.branches[i].condition);if(x===null){clear(n);engine.programDiagnostic={nodeId:n.id,decide:'Unavailable input: this IF does not enter ELSE'};return 'done';}if(x){selected=i;break;}}
+      let selected=-1;for(let i=0;i<n.branches.length;i++){const x=value(n.branches[i].condition);if(x===null){clear(n);engine.programDiagnostic??={nodeId:n.id,decide:'Unavailable input: this IF does not enter ELSE'};return 'done';}if(x){selected=i;break;}}
       if(memory[runtimeKey(n.id)]?.selected!==selected){clear(n);memory[runtimeKey(n.id)]={selected};}
       return seq(`${runtimeKey(n.id)}:branch`,selected<0?n.otherwise:n.branches[selected].body);
     }

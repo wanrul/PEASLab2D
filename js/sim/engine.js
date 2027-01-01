@@ -116,7 +116,7 @@ export class SimulationEngine {
       this.runConfiguration = appState.getConfiguration();
       this.runBaseline = { ...this.scores }; // Private legacy diagnostic only.
       this.clearReflection();
-      appState.record('RUN_STARTED', String(this.runId), { runId: this.runId, configuration: this.runConfiguration, criteria: { ...this.criteria[this.runStageId] }, simulationSettings:{...this.simulationSettings} }, 6);
+      appState.record('RUN_STARTED', String(this.runId), { runId: this.runId, configuration: this.runConfiguration, criteria: this.criteriaForStage(this.runStageId), simulationSettings:{...this.simulationSettings} }, 6);
     }
     appState.simRunning = true;
     const intervalMs = 1000 / (this.tickRateHz * appState.simSpeed);
@@ -189,10 +189,10 @@ export class SimulationEngine {
     const tasksCompleted = this.taskOutcomes.filter(t => t.status === 'done').map(t => t.taskId);
     const snapshot = { runId: this.runId, stageId: this.runStageId, taskIds: [...appState.selectedTasks],
       passed: this.criteriaResults.every(criterion => criterion.status === 'Achieved'),
-      criteria: structuredClone(this.criteriaResults), criteriaSettings: { ...this.criteria[this.runStageId] }, simulationSettings:{...this.simulationSettings},
+      criteria: structuredClone(this.criteriaResults), criteriaSettings: this.criteriaForStage(this.runStageId), simulationSettings:{...this.simulationSettings},
       configuration: structuredClone(this.runConfiguration), tasksCompleted,
       outcomes: structuredClone(this.taskOutcomes), tick: this.tickCount, reason,
-      counters: { ...this.getCleaningMetrics(),
+      counters: { ...this.getCleaningMetrics(),patrolCoveragePercent:this.navigationCoveragePercent(),
         ...(appState.selectedTasks.includes('TASK_3') ? { objectsSorted: this.world.objects.filter(o=>o.sorted).length, objectsTotal: this.world.objects.length, pickups: this.pickups, releases: this.releases, wrongReleases: this.wrongReleases } : {}),
         catNearMisses: this.catSafetyViolations, fastPersonPasses: this.humanSafetyViolations, vacuumSpillEvents: this.vacuumLiquidMistakes,
         spillsMopped:this.world.wetCells.filter(w=>w.cleaned).length,spillsTotal:this.world.wetCells.length,
@@ -242,6 +242,7 @@ export class SimulationEngine {
     const robot = this.world.robot;
     this.tickStart = { x: robot.x, y: robot.y };
     this.explicitMotion = false;
+    this.navigationMotionTarget=null;
     // Emergency stop is a one-tick action, so a cleared condition permits exploration again.
     robot.isStopped = false;
     this.updateCat();
@@ -262,7 +263,7 @@ export class SimulationEngine {
         appState.record('RULE_FIRED',decision.ruleId,{tick:this.tickCount,runId:this.runActive?this.runId:null,preview:Boolean(this.previewActive),taskId:decision.taskId,ruleId:decision.ruleId,...decision.trace,executed:executed!==false});
       }
     } else this.lastAction = null;
-    // Navigation is authored by the learner; there is no background autopilot.
+    // Only learner-issued movement or provided-route commands can drive the robot.
     this.updateRobotPhysics();
     this.updateLearnerMemory(this.readSensors());
     if(this.wasDocked&&!robot.isDocked)this.dockCycleReleased=true;
@@ -715,7 +716,7 @@ export class SimulationEngine {
     if (appState.installedSensors.has('SENSE_02') && r.battery < this.lowBatteryPercent) this.lowBatteryEncounter=true;
     const moving = this.tickStart && Math.hypot(r.x-this.tickStart.x,r.y-this.tickStart.y)>0.001;
     if(moving) this.movingTicks++;
-    if(moving && this.selectedGoal==='DOCK' && this.lowBatteryGoalSelected) this.lowBatteryTravelTicks++;
+    if(moving && (this.navigationMotionTarget??this.selectedGoal)==='DOCK' && this.lowBatteryGoalSelected) this.lowBatteryTravelTicks++;
     if(!r.vacuumActive && !r.mopDeployed) this.inspectionTicks++;
     if(moving && this.humanResumePending && Math.hypot(r.x-this.world.avatar.x,r.y-this.world.avatar.y)>120 && !r.isSlow) {
       this.humanResumes++;this.humanResumePending=false;
@@ -749,7 +750,7 @@ export class SimulationEngine {
       this.mopTicks++; for(const w of wet) w.cleaned=true;
     }
     if (r.battery > 0 && ((r.vacuumActive && appState.installedActuators.has('ACTUATOR_VACUUM') && !wet.length) ||
-        (r.mopDeployed && appState.installedActuators.has('ACTUATOR_MOP')))) this.recordFloorCleaning();
+        (r.mopDeployed && appState.installedActuators.has('ACTUATOR_MOP') && wet.length>0))) this.recordFloorCleaning();
     if(Math.hypot(r.x-this.world.dock.x,r.y-this.world.dock.y)<30)this.reachedDock=true;
   }
 
@@ -774,9 +775,14 @@ export class SimulationEngine {
     else if(this.runActive&&this.completionSeconds===null)this.completionSeconds=this.elapsedSeconds;
   }
 
-  updateCriteria() {
-    const stage=appState.currentStage,config={...this.criteria[stage]},choice=appState.stagePurposes[stage]?.TASK_1?.priority ?? appState.stagePurposes[stage]?.TASK_2?.priority;
+  criteriaForStage(stage){
+    const config={...this.criteria[stage]},choice=appState.stagePurposes[stage]?.TASK_1?.priority??appState.stagePurposes[stage]?.TASK_2?.priority;
     if(Number.isFinite(config.floorFraction)&&choice)config.floorFraction=choice==='speed'?.6:1;
+    return config;
+  }
+
+  updateCriteria() {
+    const stage=appState.currentStage,config=this.criteriaForStage(stage);
     const metrics=this.getCleaningMetrics({initialize:false});
     const legacyCriteria=Number.isFinite(config.dirtFraction)&&!Number.isFinite(config.navigationFraction);
     const counts={
@@ -801,7 +807,16 @@ export class SimulationEngine {
       }else if(criterion.id==='docking'){
         achieved=this.lowBatteryEncounter&&this.lowBatteryGoalSelected&&this.lowBatteryTravelTicks>0&&this.dockedAtBattery>0&&this.chargeResumed;partial=this.lowBatteryGoalSelected;observed=this.dockedAtBattery===null?`Low battery ${this.lowBatteryEncounter?'observed':'not observed'}; ${this.lowBatteryTravelTicks} travel ticks toward selected DOCK; not connected`:`Connected at ${this.dockedAtBattery.toFixed(1)}% battery; ${this.lowBatteryTravelTicks} low-battery travel ticks; resumed ${this.chargeResumed?'yes':'no'}`;
       }
-      return {...criterion,observed,status:achieved?'Achieved':partial?'Partially achieved':'Not achieved'};
+      const feedback=achieved?'Requirement met.':({
+        navigation:this.wallCollisions?'Path blocked. Check the route and movement rules.':'Call FOLLOW PROVIDED ROUTE and review any stopping conditions.',
+        cleaning:'Check the coverage goal, suction rules and cleaning tools.',
+        spills:this.vacuumLiquidMistakes?'Suction contacted liquid. Turn vacuum off before mopping.':'Find remaining spills and check the Floor Wet Sensor and mop rules.',
+        sorting:this.wrongReleases?'An object was released at the wrong destination. Review sorting and release rules.':'Check object recognition, pickup, destination and release rules.',
+        cat:this.catSafetyViolations?'Unsafe movement near the cat. Review the distance threshold and stop priority.':this.catOpportunities?'Check the animal response and when movement can resume.':'No moving cat encounter recorded yet.',
+        human:this.humanSafetyViolations?'A fast pass near a person was recorded. Review slowing distance and priority.':this.humanResponses?'Check the rule that restores normal speed after passing.':'No slow response near a person recorded yet.',
+        docking:this.dockedAtBattery===null?'Review the battery threshold, dock route and connector.':!this.chargeResumed?'Disconnect and resume movement after charging.':'Return to charge when the battery reaches your selected threshold.'
+      })[criterion.id]||'Review the current criterion.';
+      return {...criterion,observed,feedback,status:achieved?'Achieved':partial?'Partially achieved':'Not achieved'};
     });
     const done=this.criteriaResults.every(c=>c.status==='Achieved');if(!done)this.functionalCompletionSeconds=null;else if(this.runActive&&this.functionalCompletionSeconds===null)this.functionalCompletionSeconds=this.elapsedSeconds;
     const speed=criterionDescriptions(stage,this.criteria).find(c=>c.id==='speed');if(speed){const duration=this.functionalCompletionSeconds??this.elapsedSeconds;this.criteriaResults.push({...speed,observed:`${duration.toFixed(1)} seconds`,status:done&&duration<=config.speedLimitSeconds?'Achieved':'Not achieved'});}
